@@ -99,3 +99,38 @@ dépend pas des en-têtes du producteur (disponible même sur CTS) et repart de 
 changement de jour **ou à chaque redémarrage de Home Assistant** — le compteur n'est pas
 persisté, un redémarrage en cours de journée sous-estime donc le total réel pour le reste
 de la journée.
+
+[#entree-quota-api]
+=== 🏗️ L'entrée « Quota API »
+
+Ces 2 capteurs ne dépendent d'aucun arrêt. Ils vivent dans une entrée dédiée,
+« \{compagnie} - Quota API », une par compagnie.
+
+L'intégration crée et supprime elle-même cette entrée, jamais l'utilisateur
+(`QUOTA_HUB_KIND` dans `const.py`).
+
+Avant le 04/09/2026, ces capteurs étaient rattachés à un arrêt choisi arbitrairement.
+
+Le mécanisme est celui que Home Assistant prévoit pour une découverte.
+Il tient en [.underline]#3 **étapes**# :
+
+* 🔄 **Création** : au premier démarrage d'une entrée-arrêt dont la compagnie n'a pas encore
+  d'entrée « Quota API », `__init__._ensure_quota_hub` lance un config flow sans l'attendre
+  (`hass.async_create_task`).
+* 🔗 **Unicité** : ce flow passe par `async_step_integration_discovery`, puis
+  `async_set_unique_id` et `_abort_if_unique_id_configured` (`config_flow/flow.py`).
+  Ce couple règle aussi la course entre entrées-arrêts démarrées en parallèle.
+* 🧹 **Suppression** : `__init__.async_remove_entry` supprime l'entrée « Quota API » en cascade
+  quand la dernière entrée-arrêt de sa compagnie est supprimée.
+
+Le déplacement n'a pas perdu d'historique : l'`unique_id` des 2 capteurs
+(`+quota_{key}+`, `+calls_today_{key}+`) ne dépendait déjà d'aucune entrée.
+
+[NOTE]
+====
+**Écarté : refondre les arrêts en hub et sous-entrées** (décision du 04/09/2026), avec le jeton
+saisi au niveau du hub.
+
+Bien plus lourd, ce changement touchait le config flow et le stockage du jeton. Le problème ne
+portait que sur le quota.
+====

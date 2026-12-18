@@ -40,7 +40,8 @@ Feuille de route de **public_transports for Home Assistant**
   les rattacher à un arrêt arbitraire : ces capteurs mesurent une ressource partagée par
   couple `(compagnie, token)`, pas un arrêt — désormais logés dans une entrée
   « {compagnie} - Quota API » auto-provisionnée et supprimée par l'intégration
-  (`QUOTA_HUB_KIND`), jamais par l'utilisateur. Détail : `TODO.md` § Conception.
+  (`QUOTA_HUB_KIND`), jamais par l'utilisateur. Détail :
+  `docs/modules/ROOT/pages/configuration.adoc` § L'entrée « Quota API ».
 
 ---
 
