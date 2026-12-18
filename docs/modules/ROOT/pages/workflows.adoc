@@ -50,3 +50,18 @@ transitive commune ne doit pas geler ce dépôt à elle seule.
 Construit la documentation Antora et la déploie sur le serveur de doc du parc, puis
 déclenche la régénération de l'index `repos-meta`. Se déclenche aussi sur un changement de l'illustration du dépôt (`*.png`), pour que la copie déployée ne diverge pas
 de la source.
+
+== 🧪 hassfest (`.github/workflows/hassfest.yaml`, côté GitHub)
+
+**hassfest volontairement non bloquant** (`.github/workflows/hassfest.yaml`,
+`continue-on-error: true` depuis le 2026-09-04). Deux constats hassfest sur ce dépôt :
+le `CONFIG_SCHEMA` manquant est **corrigé** (`__init__.py`,
+`cv.config_entry_only_config_schema`) ; reste l'erreur `CONFIG_FLOW` « Config flows need
+to be defined in the file config_flow.py », structurelle et **assumée** — le config flow
+est un sous-package `config_flow/` (modularisation voulue, cf. `♻️ refactor` du
+2026-09-03), que le linter statique de hassfest ne reconnaît pas alors que HA le charge
+sans problème à l'exécution. hassfest n'est **pas** le gardien de la voie HACS par défaut
+(c'est `hacs/action` + brands), donc cet échec ne bloque pas la distribution visée.
+**Condition de réactivation** (retirer `continue-on-error`) : uniquement le jour où la
+voie Core est réellement engagée — ce qui suppose de toute façon de revenir à un
+`config_flow.py` unique ET de lever le blocage async de `siri-lite` (cf. `TODO.md`, voie Core).
