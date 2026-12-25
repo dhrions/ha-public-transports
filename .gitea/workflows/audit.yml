@@ -1,14 +1,11 @@
-# 🔐 Audit des dépendances (Gitea Actions)
+# 🔐 Dependency audit (Gitea Actions)
 #
-# Variante du template repos-meta/DEPENDENCY_AUDIT.md pour un dépôt SANS
-# pyproject.toml : ce dépôt est une intégration Home Assistant (custom_component),
-# ses dépendances sont déclarées dans manifest.json (requirements runtime) et
-# requirements.test.txt (dépendances de test), pas via un [build-system]. `pip-audit .`
-# tel que défini par le template échouerait à la résolution faute de build backend —
-# on scanne donc un fichier requirements généré à la volée à partir de ces deux sources.
+# This repository is a Home Assistant integration without a pyproject.toml: what users install
+# is declared in manifest.json ("requirements"). Only those packages are audited. The test
+# dependencies (requirements.test.txt) pull in a whole Home Assistant, whose advisories
+# (237 on 2026-12-21) hid those of the shipped packages.
 #
-# 📖 Référence : repos-meta/DEPENDENCY_AUDIT.md (norme standard, non applicable telle
-# quelle ici) ; écart documenté dans TODO.md.
+# 📖 Reference: DEPENDENCY_AUDIT.md (normes du parc)
 
 name: 🔐 Audit des dépendances
 
@@ -22,7 +19,6 @@ on:
     branches: [master]
     paths:
       - custom_components/public_transports/manifest.json
-      - requirements.test.txt
   workflow_dispatch:
 
 jobs:
@@ -37,27 +33,21 @@ jobs:
       - name: 🐍 Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.14"
           # Ne PAS ajouter `cache: pip` : le backend de cache est injoignable depuis le
           # runner self-hosted -> ~9 min de timeouts TCP silencieux.
-          # Voir repos-meta/CI_CD_ISSUES_AND_SOLUTIONS.md
+          # Voir CI_CD_ISSUES_AND_SOLUTIONS.md (normes du parc)
 
       - name: 📦 Install pip-audit and jq
         run: |
           python -m pip install --upgrade pip
           pip install pip-audit
 
-      - name: 📝 Assembler les dépendances (manifest.json + requirements.test.txt)
-        # manifest.json["requirements"] (runtime, ex. requests/siri-lite) et
-        # requirements.test.txt (dépendances de test) ne sont jamais installés
-        # ensemble ailleurs dans ce dépôt — combinés ici uniquement pour l'audit.
-        run: |
-          jq -r '.requirements[]' custom_components/public_transports/manifest.json > audit-requirements.txt
-          cat requirements.test.txt >> audit-requirements.txt
+      - name: 📝 Extract the shipped dependencies
+        run: jq -r '.requirements[]' custom_components/public_transports/manifest.json > audit-requirements.txt
 
       - name: 🔐 Audit des dépendances
-        # Non bloquant, même politique que le template standard : une CVE dans une
-        # dépendance transitive commune ne doit pas geler ce dépôt à elle seule.
-        # Politique et procédure d'exception : repos-meta/DEPENDENCY_AUDIT.md
-        continue-on-error: true
+        # Blocking: a known vulnerability fails this job. An advisory that has no fix and cannot
+        # be reached here is ignored with `--ignore-vuln <ID>`, its reason written above the command.
+        # Policy and exceptions: DEPENDENCY_AUDIT.md (normes du parc)
         run: pip-audit --desc --progress-spinner=off -r audit-requirements.txt

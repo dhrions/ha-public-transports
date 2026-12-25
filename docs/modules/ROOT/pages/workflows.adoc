@@ -13,11 +13,9 @@ Le dépôt s'appuie sur quatre workflows Gitea Actions (`.gitea/workflows/`).
 | Scan de l'historique complet avec `gitleaks` à chaque push. Bloquant.
 
 | `audit.yml`
-| Veille hebdomadaire des dépendances (`pip-audit`), non bloquante. Variante du template
-  standard du parc : ce dépôt n'a pas de `pyproject.toml`/`[build-system]` (intégration
-  Home Assistant, dépendances déclarées via `manifest.json` et `requirements.test.txt`),
-  donc `pip-audit .` échouerait à la résolution — le scan porte sur un fichier
-  `requirements` assemblé à la volée (`jq` sur `manifest.json` + `requirements.test.txt`).
+| Veille hebdomadaire des dépendances livrées (`pip-audit`), bloquante. Ce dépôt n'a pas de
+  `pyproject.toml` (intégration Home Assistant) : l'audit porte sur les paquets que déclare
+  `manifest.json`, extraits par `jq`.
 
 | `docs.yml`
 | Build Antora et déploiement sur push `master` touchant `docs/**` ou
@@ -41,14 +39,16 @@ pytest --cov=custom_components --cov-report=term
 
 == Audit des dépendances (`audit.yml`)
 
-Hebdomadaire (lundi 6h) et sur tout changement de `manifest.json` ou
-`requirements.test.txt`. Non bloquant (`continue-on-error`) : une CVE dans une dépendance
-transitive commune ne doit pas geler ce dépôt à elle seule.
+Hebdomadaire (lundi 6h) et sur tout changement de `manifest.json`. Bloquant depuis le
+25/12/2026 : une vulnérabilité connue fait échouer le job.
+
+Les dépendances de test (`requirements.test.txt`) ne sont plus auditées : elles installent un
+Home Assistant complet, dont les avis (237 le 21/12/2026) masquaient ceux des paquets livrés.
 
 == Documentation (`docs.yml`)
 
 Construit la documentation Antora et la déploie sur le serveur de doc du parc, puis
-déclenche la régénération de l'index `repos-meta`. Se déclenche aussi sur un changement de l'illustration du dépôt (`*.png`), pour que la copie déployée ne diverge pas
+déclenche la régénération de l'index de ce serveur. Se déclenche aussi sur un changement de l'illustration du dépôt (`*.png`), pour que la copie déployée ne diverge pas
 de la source.
 
 == 🧪 hassfest (`.github/workflows/hassfest.yaml`, côté GitHub)
