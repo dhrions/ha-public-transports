@@ -3,7 +3,7 @@
 # Étend le ruleset par défaut de gitleaks (ne le remplace pas) : `extend.useDefault`
 # garde toutes les règles intégrées, `[allowlist]` ne fait qu'ajouter des exceptions.
 #
-# 📖 Référence et exemples : repos-meta/SECRET_SCANNING.md
+# 📖 Référence et exemples : SECRET_SCANNING.md (normes du parc)
 
 [extend]
 useDefault = true

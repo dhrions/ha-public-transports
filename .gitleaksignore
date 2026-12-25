@@ -1,4 +1,4 @@
-# Faux positifs gitleaks — un fingerprint par ligne (cf. repos-meta/SECRET_SCANNING.md).
+# Faux positifs gitleaks — un fingerprint par ligne (cf. SECRET_SCANNING.md, normes du parc).
 #
 # QUOTA_KEY = "IDF Mobilités / RATP::/stop-monitoring?MonitoringRef=" (tests/test_sensor.py)
 # matche la règle "generic-api-key" (entropie de la chaîne), mais ce n'est pas un secret :
