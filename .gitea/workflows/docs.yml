@@ -2,10 +2,13 @@
 #
 # Workflow canonique du parc : identique dans tous les dépôts, à la seule
 # exception de la variable REPO ci-dessous. Norme et exemptions :
-# repos-meta, docs-repos/modules/ROOT/pages/archetype-workflow-docs.adoc
+# archetype-workflow-docs.adoc (normes du parc)
 #
-# Prérequis : le secret REPOS_META_DISPATCH_TOKEN doit exister sur le dépôt
-# (gitea-secret-set dhrions/<repo> REPOS_META_DISPATCH_TOKEN).
+# Account settings on the forge (Settings > Actions):
+# - secret REPOS_META_DISPATCH_TOKEN: starts the workflow that rebuilds the index;
+# - variable DOCS_DEPLOY_ROOT: directory of the host that serves the documentation;
+# - variable DOCS_INDEX_REPO: name of the repository that rebuilds the index.
+# Without DOCS_DEPLOY_ROOT the deploy step fails before it writes or deletes anything.
 
 name: Build and Deploy Antora Documentation
 
@@ -26,6 +29,9 @@ env:
   # Épinglée pour la reproductibilité — vérifier les releases avant de faire
   # monter ce numéro : https://www.npmjs.com/package/@antora/cli
   ANTORA_VERSION: "3.1.15"
+  # Recherche plein texte du site (extension officielle, encore en alpha) ;
+  # elle ne sert que si le playbook la déclare (antora.extensions).
+  LUNR_EXTENSION_VERSION: "1.0.0-alpha.13"
 
 jobs:
   build-and-deploy:
@@ -38,7 +44,7 @@ jobs:
       REPO: ha-public-transports
     container:
       volumes:
-        - /home/dockeradmin/docker/nginx-docs/html:/deploy
+        - ${{ vars.DOCS_DEPLOY_ROOT }}:/deploy
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -51,7 +57,7 @@ jobs:
           node-version: '20'
 
       - name: Install Antora
-        run: npm install -g @antora/cli@${ANTORA_VERSION} @antora/site-generator@${ANTORA_VERSION}
+        run: npm install -g @antora/cli@${ANTORA_VERSION} @antora/site-generator@${ANTORA_VERSION} @antora/lunr-extension@${LUNR_EXTENSION_VERSION}
 
       - name: Build documentation
         working-directory: docs
@@ -75,14 +81,33 @@ jobs:
           fi
           echo "Composant Antora : $COMPONENT → /deploy/dhrions/$REPO"
 
-          # Copy shared assets (CSS, JS, fonts) to root
-          cp -r docs/build/_/ /deploy/dhrions/_/
+          # /deploy is the served directory only if DOCS_DEPLOY_ROOT is set and the runner mounts
+          # it: an empty volume would let the run pass while publishing nothing.
+          if [ ! -d /deploy/dhrions ]; then
+            echo "::error::/deploy is not the served directory. Check the variable DOCS_DEPLOY_ROOT."
+            exit 1
+          fi
+
+          # Copy shared assets (CSS, JS, fonts) to root. The trailing "/." copies
+          # the folder's content: with "_/" alone, cp nests the copy in
+          # /deploy/dhrions/_/_/ once _/ exists, and the served UI never
+          # changes (a new supplemental-ui file stays unpublished).
+          cp -r docs/build/_/. /deploy/dhrions/_/
           chmod -R 755 /deploy/dhrions/_/
 
           # Deploy component docs
           rm -rf /deploy/dhrions/$REPO
           mkdir -p /deploy/dhrions/$REPO
           cp -r docs/build/$COMPONENT/* /deploy/dhrions/$REPO/
+
+          # Recherche (lunr) : l'index est écrit à la racine du site, que
+          # tous les dépôts partagent (/dhrions/). On le range dans le dossier
+          # du dépôt et on y fait pointer les pages, sans quoi il ne serait pas
+          # publié, et deux dépôts qui l'activent s'écraseraient.
+          if [ -f docs/build/search-index.js ]; then
+            cp docs/build/search-index.js /deploy/dhrions/$REPO/search-index.js
+            find /deploy/dhrions/$REPO -name '*.html' -exec sed -i "s#\(\(\.\./\)*\)search-index\.js#\1$REPO/search-index.js#g" {} +
+          fi
 
           # Antora range les pages sous un segment de version (main, master…)
           # quand le composant en déclare un ; sinon elles atterrissent
@@ -121,7 +146,7 @@ jobs:
       - name: Deploy project icon
         run: |
           # imgforge names the illustration after the repository, and the
-          # repos-meta index generator looks for exactly that file in the
+          # index generator looks for exactly that file in the
           # deploy directory (<REPO>/<repository name>.png, REPO may differ
           # from the repository name). No metadata file is read or deployed.
           ICON="${GITHUB_REPOSITORY##*/}.png"
@@ -130,10 +155,11 @@ jobs:
             echo "Deployed icon: $ICON"
           fi
 
-      - name: Trigger repos-meta index regeneration
+      - name: Trigger the index regeneration
         if: success()
         env:
           GITEA_TOKEN: ${{ secrets.REPOS_META_DISPATCH_TOKEN }}
+          INDEX_REPO: ${{ vars.DOCS_INDEX_REPO }}
         run: |
           # -K - lit l'en-tête Authorization depuis stdin plutôt que l'argv : un token
           # passé en -H apparaîtrait en clair dans /proc/<pid>/cmdline le temps de l'appel.
@@ -142,10 +168,10 @@ jobs:
             -K - \
             -H "Content-Type: application/json" \
             -d '{"ref":"main"}' \
-            "https://gitea.dhrions.fr/api/v1/repos/dhrions/repos-meta/actions/workflows/docs.yml/dispatches" \
+            "${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY%%/*}/${INDEX_REPO}/actions/workflows/docs.yml/dispatches" \
             <<< "header = \"Authorization: token ${GITEA_TOKEN}\"")
           if [ "$HTTP_CODE" = "204" ] || [ "$HTTP_CODE" = "200" ]; then
-            echo "Successfully triggered repos-meta index regeneration"
+            echo "Successfully triggered the index regeneration"
           else
-            echo "::warning::Failed to trigger repos-meta index regeneration (HTTP $HTTP_CODE). The project index may not be updated."
+            echo "::warning::Failed to trigger the index regeneration (HTTP $HTTP_CODE). The project index may not be updated."
           fi
